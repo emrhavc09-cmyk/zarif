@@ -13,6 +13,10 @@ yönetilen, **geri alınabilir** görünüm ayarları.
 ![Monokrom Minimalist](docs/dock-mono.png)
 ![Soft Minimal](docs/dock-pastel.png)
 
+**Ekran kenarında** — Deck sağ ya da sol kenardaysa uygulamalar yukarı ve aşağı yayılır
+
+<img src="docs/dock-vertical.png" width="70%" alt="Kenarda dikey Dock (Füme Cam, Monokrom, Soft Minimal)">
+
 **Robot** — fare uzaktayken mutlu, üstüne gelince sinirli (açık ve koyu)
 
 ![Robot](docs/robot.png)
