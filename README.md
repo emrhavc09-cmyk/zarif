@@ -5,6 +5,34 @@ Windows 11'e macOS havası veren hafif bir araç: görev çubuğunun yerine sür
 yumuşak tonlu **Denetim Merkezi**, **MGM hava durumu**, **Uygulamalar** ekranı ve tek yerden
 yönetilen, **geri alınabilir** görünüm ayarları.
 
+## Ekran görüntüleri
+
+**Dock temaları** — Füme Cam, Monokrom Minimalist, Soft Minimal
+
+![Füme Cam](docs/dock-fume.png)
+![Monokrom Minimalist](docs/dock-mono.png)
+![Soft Minimal](docs/dock-pastel.png)
+
+**Robot** — fare uzaktayken mutlu, üstüne gelince sinirli (açık ve koyu)
+
+![Robot](docs/robot.png)
+
+**Üst çentik**
+
+![Çentik](docs/notch.png)
+
+**Denetim Merkezi ve hava durumu**
+
+<p>
+  <img src="docs/control-center-light.png" width="32%" alt="Denetim Merkezi (açık)">
+  <img src="docs/control-center-dark.png" width="32%" alt="Denetim Merkezi (koyu)">
+  <img src="docs/weather.png" width="24%" alt="Hava durumu">
+</p>
+
+**Ayarlar → Kişiselleştirme → Dock Görünümü**
+
+![Ayarlar](docs/settings.png)
+
 ## Çalıştırma
 
 Gereken paket PySide6; `winrt-*` paketleri isteğe bağlıdır (Denetim Merkezi'ndeki müzik
