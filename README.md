@@ -39,7 +39,7 @@ yönetilen, **geri alınabilir** görünüm ayarları.
 
 ## Çalıştırma
 
-Gereken paket PySide6; `winrt-*` paketleri isteğe bağlıdır (Denetim Merkezi'ndeki müzik
+Gereken paketler PySide6 ve numpy; `winrt-*` paketleri isteğe bağlıdır (Denetim Merkezi'ndeki müzik
 kontrolleri ve gerçek Wi‑Fi/Bluetooth anahtarları için):
 
 ```powershell

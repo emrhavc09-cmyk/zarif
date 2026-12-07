@@ -1,4 +1,5 @@
 PySide6>=6.5
+numpy>=1.24
 # İsteğe bağlı: Denetim Merkezi'nde medya oynatıcı ve gerçek Wi-Fi / Bluetooth anahtarları
 winrt-runtime
 winrt-Windows.Foundation
