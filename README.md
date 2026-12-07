@@ -89,3 +89,7 @@ pip install pyinstaller
 ```powershell
 pyinstaller --noconsole --onefile --name Zarif main.py
 ```
+
+## Lisans
+
+MIT — ayrıntılar için [LICENSE](LICENSE) dosyasına bak.
