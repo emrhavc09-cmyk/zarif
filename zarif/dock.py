@@ -25,6 +25,7 @@ ALIASES = {
     "calc.exe": "aumid:microsoft.windowscalculator_8wekyb3d8bbwe!app",
     "calculatorapp.exe": "aumid:microsoft.windowscalculator_8wekyb3d8bbwe!app",
     "builtin:settings": "aumid:windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel",
+    "systemsettings.exe": "aumid:windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel",
 }
 
 

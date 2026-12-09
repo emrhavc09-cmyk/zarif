@@ -341,27 +341,33 @@ class DeckFan(QWidget):
             return self._side_len(items) <= room
 
         items = list(self.items)
-        # sığmazsa önce simgeleri biraz küçült, yine sığmazsa önce klasörleri,
-        # sonra açık olmayan sabitli uygulamaları (sondan) çıkar; açık olanlar hep kalır
+
+        def split(its):
+            """İki tarafa sığan, dengeye en yakın bölme noktası (yoksa None)."""
+            n = len(its)
+            mid = (n + 1) // 2
+            for k in sorted(range(n + 1), key=lambda k: abs(k - mid)):
+                if fits(its[:k], room_a) and fits(its[k:], room_b):
+                    return k
+            return None
+
+        # sığmazsa önce simgeleri küçült; yine sığmazsa sırayla klasörleri, açık olmayan sabitli
+        # uygulamaları çıkar. Arama çubuğu ve açık uygulamalar her zaman kalır.
         self.cell = self.CELL
-        while self.cell > 46 and not fits(items, room_a + room_b - 16):
+        min_cell = 40 if self.vertical else 46
+        while self.cell > min_cell and split(items) is None:
             self.cell -= 1
-        for drop in (lambda it: it["group"] == 2, lambda it: it["group"] == 0 and not it["windows"]):
-            while not fits(items, room_a + room_b - 16):
+        for drop in (lambda it: it["group"] == 2, lambda it: it["group"] == 0 and not it["windows"],
+                     lambda it: it["group"] == 0):
+            while split(items) is None:
                 j = next((j for j in range(len(items) - 1, -1, -1) if drop(items[j])), None)
                 if j is None:
                     break
                 items.pop(j)
-        n = len(items)
-        k = (n + 1) // 2
-        while k > 0 and not fits(items[:k], room_a):
-            k -= 1
-        while k < n and not fits(items[k:], room_b):
-            k += 1
+        while split(items) is None and len(items) > 1:  # son çare: en sondakini çıkar (arama hariç)
+            items.pop()
+        k = split(items) or 0
         a, b = items[:k], items[k:]
-        if not fits(a, room_a):  # iki taraf da sığmıyorsa a'yı kırp
-            while a and not fits(a, room_a):
-                a.pop(0)
         self.items = a + b
 
         # kapsüller (global koordinatta)
