@@ -219,6 +219,7 @@ class WinInfo:
     exe: str
     title: str
     cls: str
+    aumid: str = ""  # paketlenmiş (Store) uygulamanın kimliği
 
     @property
     def base(self) -> str:

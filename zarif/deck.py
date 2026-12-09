@@ -12,10 +12,11 @@ import random
 import time
 
 from PySide6.QtCore import QEasingCurve, QPoint, QPointF, QRect, QRectF, Qt, QTimer, QVariantAnimation
-from PySide6.QtGui import QColor, QCursor, QFont, QFontMetricsF, QGuiApplication, QPainter, QPen
+from PySide6.QtGui import QColor, QCursor, QFont, QFontMetricsF, QGuiApplication, QLinearGradient, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
 from . import dock_theme, icons, robot, soft, winapi
+from .apps import running_entry
 from .dock import EXCLUDED, Dock, is_stack, match_of
 
 
@@ -235,12 +236,13 @@ def _collect(ctl, cfg) -> list[dict]:
         out.append({"data": d, "pinned": is_pinned, "group": group,
                     "windows": windows.get(m, []) if m else []})
     for d in pinned:
-        if not is_stack(d):
+        if not is_stack(d) and d.get("target") != "builtin:start":  # Uygulamalar yerine arama var
             add(d, True, 0)
-    for base, wins in sorted(windows.items()):
+    apps = getattr(ctl, "apps", None)
+    for base, wins in sorted(windows.items(), key=lambda kv: winapi.app_display_name(kv[1][0]).casefold()):
         if base in pinned_matches or base in EXCLUDED:
             continue
-        add({"name": winapi.app_display_name(wins[0]), "target": wins[0].exe, "match": base}, False, 1)
+        add(running_entry(apps, base, wins), False, 1)
     for d in pinned:
         if is_stack(d):
             add(d, True, 2)
@@ -284,6 +286,8 @@ class DeckFan(QWidget):
         self.cell = self.CELL
         self.thick = self.THICK
         self.hv: dict[int, float] = {}   # öğe → büyüme ilerlemesi (0..1)
+        self._search = None
+        self._preview = None
         self._hv_last = 0.0
         self._hv_timer = QTimer(self)
         self._hv_timer.setInterval(16)
@@ -306,16 +310,19 @@ class DeckFan(QWidget):
         return self.isVisible() and not self.closing
 
     # ---------------------------------------------------------------- yerleşim
+    def _w(self, it: dict) -> float:
+        """Öğenin şerit boyunca kapladığı yer: arama çubuğu yatayda geniştir."""
+        return self.cell * 2.9 if it.get("kind") == "search" and not self.vertical else self.cell
+
     def _side_len(self, items: list[dict]) -> float:
         if not items:
             return 0.0
         seps = sum(1 for a, b in zip(items, items[1:]) if a["group"] != b["group"])
-        return 8 * 2 + len(items) * self.cell + seps * self.SEP
+        return 8 * 2 + sum(self._w(it) for it in items) + seps * self.SEP
 
     def _layout(self) -> bool:
-        self.items = _collect(self.ctl, self.cfg)
-        if not self.items:
-            return False
+        self.items = [{"kind": "search", "data": {"name": "Uygulama ara"}, "group": -1, "windows": [],
+                       "pinned": False}] + _collect(self.ctl, self.cfg)
         btn = self.deck.button_rect()
         c = QPointF(btn.center().x() + 0.5, btn.center().y() + 0.5)
         scr = QGuiApplication.screenAt(btn.center()) or QGuiApplication.primaryScreen()
@@ -405,25 +412,27 @@ class DeckFan(QWidget):
             for i, it in enumerate(its):
                 if i and its[i - 1]["group"] != it["group"]:
                     pos += self.SEP
+                w = self._w(it)
                 if self.vertical:
                     cell = QRectF(r.x() + (th - self.cell) / 2, r.y() + pos, self.cell, self.cell)
                 else:
-                    cell = QRectF(r.x() + pos, r.y() + (th - self.cell) / 2, self.cell, self.cell)
+                    cell = QRectF(r.x() + pos, r.y() + (th - self.cell) / 2, w, self.cell)
                 cells.append(cell)
-                pos += self.cell
+                pos += w
             seps = []
             pos = 8.0
             for i, it in enumerate(its):
                 if i and its[i - 1]["group"] != it["group"]:
                     seps.append(pos + self.SEP / 2)
                     pos += self.SEP
-                pos += self.cell
+                pos += self._w(it)
             self.sides.append({"rect": r, "dir": d, "items": its, "cells": cells, "seps": seps})
         # logoları açılış animasyonundan önce hazırla (takılma olmasın)
         px = max(16, round(self.cell * dock_theme.ICON / self.CELL * dock_theme.HOVER * self.devicePixelRatioF()))
         px = int((px + 7) // 8 * 8)
         for it in self.items:
-            dock_theme.logo(it["data"], self.ctl.dock_themes.name, px)
+            if it.get("kind") != "search":
+                dock_theme.logo(it["data"], self.ctl.dock_themes.name, px)
         self.hv.clear()
         return True
 
@@ -557,6 +566,10 @@ class DeckFan(QWidget):
                     continue
                 p.setOpacity(min(1.0, tt * 1.4))
                 h = self.hv.get(idx, 0.0)
+                if it.get("kind") == "search":
+                    self._paint_search(p, T, cell, base, h, tt)
+                    idx += 1
+                    continue
                 grow = 1 + (dock_theme.HOVER - 1) * _ease_out(h)
                 size = base * grow * (0.6 + 0.4 * _ease_out(tt))
                 c = cell.center()
@@ -572,11 +585,44 @@ class DeckFan(QWidget):
                     p.drawEllipse(dot, 2.2, 2.2)
                 if idx == self.hover and not self.closing:
                     hover_info = (cell, it)
+                    if it.get("kind") == "search" and not self.vertical:
+                        hover_info = None
                 idx += 1
             p.restore()
         p.setOpacity(1.0)
         if hover_info:
             self._label(p, T, *hover_info)
+
+    def _paint_search(self, p: QPainter, T: dict, cell: QRectF, base: float, h: float, tt: float):
+        """Arama çubuğu: yatayda geniş hap, dikeyde kare; büyüme hücreden taşmaz."""
+        k = (1 + 0.05 * _ease_out(h)) * (0.6 + 0.4 * _ease_out(tt))
+        c = cell.center()
+        hgt = base * k
+        w = (cell.width() - 8) * k if not self.vertical else hgt
+        r = QRectF(c.x() - w / 2, c.y() - hgt / 2, w, hgt)
+        rad = dock_theme.RADIUS * hgt / dock_theme.ICON if self.vertical else hgt / 2
+        path = soft.rounded(r, rad)
+        g = QLinearGradient(r.topLeft(), r.bottomLeft())
+        g.setColorAt(0, T["plate_top"])
+        g.setColorAt(1, T["plate_bot"])
+        p.fillPath(path, g)
+        p.setPen(QPen(T["accent"] if h > 0.5 else T["plate_border"], 1.0))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), rad - 0.5, rad - 0.5)
+        # büyüteç
+        s = hgt / 48
+        gx = r.left() + (hgt * 0.55 if not self.vertical else w / 2 - 2 * s)
+        gc = QPointF(gx, c.y() - 2 * s)
+        col = QColor(T["text"])
+        p.setPen(QPen(col, 2.2 * s, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        p.drawEllipse(gc, 7.5 * s, 7.5 * s)
+        p.drawLine(gc + QPointF(5.4 * s, 5.4 * s), gc + QPointF(10.5 * s, 10.5 * s))
+        if not self.vertical:
+            col.setAlphaF(0.62)
+            p.setPen(col)
+            p.setFont(self.theme.font(12))
+            p.drawText(QRectF(gx + 16 * s, r.top(), r.right() - gx - 20 * s, r.height()),
+                       Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, "Uygulama ara")
 
     def _label(self, p: QPainter, T: dict, cell: QRectF, it: dict):
         name = it["data"].get("name", "")
@@ -670,6 +716,10 @@ class DeckFan(QWidget):
         if i < 0 or i != pressed:
             return
         it = self._item(i)
+        if it.get("kind") == "search":
+            if e.button() == Qt.MouseButton.LeftButton:
+                self._open_popup("search", i)
+            return
         if e.button() == Qt.MouseButton.RightButton:
             self.menu_open = True
             try:
@@ -681,8 +731,53 @@ class DeckFan(QWidget):
                 self._layout()
                 self.update()
         elif e.button() == Qt.MouseButton.LeftButton:
+            if len(it["windows"]) > 1:  # birden çok pencere: önizlemelerden seç
+                self._open_popup("preview", i)
+                return
             self.close_fan(fast=True)
             activate(self.ctl, it["data"], it["windows"])
+
+    # ---------------------------------------------------------------- açılır pencereler
+    def _cell_global(self, i: int) -> QRectF:
+        idx = 0
+        for side in self.sides:
+            for cell in side["cells"]:
+                if idx == i:
+                    return cell.translated(QPointF(self.mapToGlobal(QPoint(0, 0))))
+                idx += 1
+        return QRectF()
+
+    def _open_popup(self, kind: str, i: int):
+        from .deck_popups import SearchPopup, WindowPreview
+        side = self.label_side if not self.vertical else ("left" if self.label_side == "left" else "right")
+        anchor = self._cell_global(i)
+        # şeridin tamamının dışına açılsın
+        hull = self.hull_global
+        if side == "top":
+            anchor.setTop(hull.top()); anchor.setBottom(hull.top())
+        elif side == "bottom":
+            anchor.setTop(hull.bottom()); anchor.setBottom(hull.bottom())
+        elif side == "left":
+            anchor.setLeft(hull.left()); anchor.setRight(hull.left())
+        else:
+            anchor.setLeft(hull.right()); anchor.setRight(hull.right())
+        self.menu_open = True
+        self._set_hover(-1)
+        if kind == "search":
+            if self._search is None:
+                self._search = SearchPopup(self.ctl)
+                self._search.closed.connect(self._popup_closed)
+            self._search.popup_at(anchor, side)
+        else:
+            if self._preview is None:
+                self._preview = WindowPreview(self.ctl)
+                self._preview.closed.connect(self._popup_closed)
+            it = self._item(i)
+            self._preview.popup_for(it["data"], it["windows"], anchor, side)
+
+    def _popup_closed(self):
+        self.menu_open = False
+        self._outside_since = 0.0
 
 
 # ---------------------------------------------------------------- simge

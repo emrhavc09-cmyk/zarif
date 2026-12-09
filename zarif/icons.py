@@ -304,18 +304,27 @@ def _alpha_bbox(img: QImage):
     return None if top is None else (left, top, right, bottom)
 
 
+def _shell_icon(spec: str) -> QPixmap | None:
+    from .shell import shell_icon
+    img = shell_icon(spec, 256)
+    if img is None or _alpha_bbox(img) is None:
+        return None
+    return QPixmap.fromImage(img)
+
+
 def _file_icon(path: str) -> QPixmap | None:
     global _provider
+    if path.lower().startswith("shell:"):  # Başlat menüsü / Store uygulaması
+        return _shell_icon(path)
     if not (os.path.exists(path) or os.path.lexists(path)):
         return None
     if _provider is None:
         _provider = QFileIconProvider()
     ic: QIcon = _provider.icon(QFileInfo(path))
-    if ic.isNull():
-        return None
-    big = ic.pixmap(QSize(256, 256), 1.0)
-    if big.isNull():
-        return None
+    big = QPixmap() if ic.isNull() else ic.pixmap(QSize(256, 256), 1.0)
+    if big.isNull() or _alpha_bbox(big.toImage().convertToFormat(QImage.Format.Format_ARGB32)) is None:
+        # ör. WindowsApps içindeki bir .exe: Explorer'ın kabuk simgesini dene
+        return _shell_icon(path)
     img = big.toImage().convertToFormat(QImage.Format.Format_ARGB32)
     bbox = _alpha_bbox(img)
     if bbox is None:

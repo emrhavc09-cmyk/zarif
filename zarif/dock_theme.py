@@ -306,6 +306,11 @@ def _recolor(info: dict, theme: str) -> np.ndarray:
     return arr
 
 
+def has_logo(data: dict, theme: str, px: int) -> bool:
+    spec = (data.get("icon") or data.get("target", "")).lower()
+    return (spec, theme, px) in _variants
+
+
 def logo(data: dict, theme: str, px: int) -> QPixmap:
     """px×px tuvalde, optik olarak ortalanmış, zeminsiz tema logosu (ikon zemini ayrıca çizilir)."""
     spec = (data.get("icon") or data.get("target", "")).lower()

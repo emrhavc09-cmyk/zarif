@@ -21,6 +21,7 @@ class SystemWatcher(QObject):
         self.fg: dict | None = None
         self._fg_key = None
         self.windows: dict = {}
+        self._frame_aumid: dict[int, str] = {}
         self._win_sig = None
         self._t1 = QTimer(self)
         self._t1.timeout.connect(self._poll_fg)
@@ -47,11 +48,31 @@ class SystemWatcher(QObject):
             self.foregroundChanged.emit(self.fg)
 
     def poll_windows(self):
+        from . import shell
         mapping: dict[str, list] = {}
         for w in winapi.list_app_windows(self.pid):
             if w.base == "explorer.exe" and w.cls != "CabinetWClass":
                 continue
-            mapping.setdefault(w.base, []).append(w)
+            key = w.base
+            if w.base == "applicationframehost.exe":
+                # Store uygulaması: çerçevenin içindeki asıl uygulamayı bul
+                aumid = self._frame_aumid.get(w.hwnd)
+                if aumid is None:
+                    aumid = shell.window_aumid(w.hwnd)
+                    if not aumid:
+                        child = shell.frame_child_pid(w.hwnd, w.pid)
+                        aumid = shell.process_aumid(child) if child else ""
+                    if aumid:  # askıdaki uygulamada çocuk süreç görünmeyebilir; bulunana kadar tekrar dene
+                        self._frame_aumid[w.hwnd] = aumid
+                if not aumid:
+                    continue
+                w.aumid = aumid
+                key = "aumid:" + aumid.lower()
+            elif "\\windowsapps\\" in w.exe.lower():
+                w.aumid = shell.process_aumid(w.pid)
+            mapping.setdefault(key, []).append(w)
+        if len(self._frame_aumid) > 256:
+            self._frame_aumid.clear()
         sig = tuple(sorted((k, tuple((x.hwnd, x.title) for x in v)) for k, v in mapping.items()))
         if sig != self._win_sig:
             self._win_sig = sig

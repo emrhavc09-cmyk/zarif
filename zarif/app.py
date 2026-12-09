@@ -35,6 +35,8 @@ class Controller(QObject):
         self.weather = WeatherService(self.cfg)
         from .winrt_bridge import WinRT
         self.winrt = WinRT(self)
+        from .apps import StartApps
+        self.apps = StartApps(self)  # Başlat menüsü uygulamaları (arama için)
         self.weather_panel = None
         self.dock = None
         self.menubar = None

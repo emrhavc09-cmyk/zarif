@@ -9,6 +9,7 @@ from PySide6.QtGui import QColor, QCursor, QFontMetricsF, QGuiApplication, QLine
 from PySide6.QtWidgets import QWidget
 
 from . import icons, winapi
+from .apps import running_entry
 
 STACK_TARGETS = {"builtin:trash", "builtin:downloads"}
 EXCLUDED = {"applicationframehost.exe", "textinputhost.exe", "shellexperiencehost.exe", "searchhost.exe",
@@ -19,11 +20,27 @@ def is_stack(d: dict) -> bool:
     return bool(d.get("stack")) or d.get("target") in STACK_TARGETS
 
 
+# Store sürümüyle çalışan Windows uygulamaları: sabitli kısayol ↔ açık pencerenin kimliği
+ALIASES = {
+    "calc.exe": "aumid:microsoft.windowscalculator_8wekyb3d8bbwe!app",
+    "calculatorapp.exe": "aumid:microsoft.windowscalculator_8wekyb3d8bbwe!app",
+    "builtin:settings": "aumid:windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel",
+}
+
+
 def match_of(d: dict) -> str:
     if d.get("match"):
-        return d["match"].lower()
+        m = d["match"].lower()
+        return ALIASES.get(m, m)
     t = d.get("target", "")
-    return "" if t.startswith("builtin:") else os.path.basename(t).lower()
+    if t.lower() in ALIASES:
+        return ALIASES[t.lower()]
+    if t.lower().startswith("shell:appsfolder\\"):
+        return "aumid:" + t[len("shell:AppsFolder\\"):].lower()
+    if t.startswith("builtin:"):
+        return ""
+    base = os.path.basename(t).lower()
+    return ALIASES.get(base, base)
 
 
 class DockItem:
@@ -133,8 +150,7 @@ class Dock(QWidget):
             for base, wins in sorted(self._windows.items()):
                 if base in pinned_matches or base in EXCLUDED:
                     continue
-                w0 = wins[0]
-                running.append({"name": winapi.app_display_name(w0), "target": w0.exe, "match": base})
+                running.append(running_entry(getattr(self.ctl, "apps", None), base, wins))
 
         spec = [("app", d, True) for d in apps]
         if running:
