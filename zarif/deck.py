@@ -288,6 +288,11 @@ class DeckFan(QWidget):
         self.hv: dict[int, float] = {}   # öğe → büyüme ilerlemesi (0..1)
         self._search = None
         self._preview = None
+        self._pv_index = -1
+        self._pv_outside = 0.0
+        self._pv_timer = QTimer(self)
+        self._pv_timer.setSingleShot(True)
+        self._pv_timer.timeout.connect(self._hover_preview)
         self._hv_last = 0.0
         self._hv_timer = QTimer(self)
         self._hv_timer.setInterval(16)
@@ -466,6 +471,9 @@ class DeckFan(QWidget):
             return
         self.closing = True
         self.hover = -1
+        self._pv_timer.stop()
+        if self._preview is not None and self._preview.isVisible():
+            self._preview.hide()
         self._run(0.0, 90 if fast else 170)
         self.deck.update()
 
@@ -493,6 +501,22 @@ class DeckFan(QWidget):
             return
         pos = QPointF(QCursor.pos())
         inside = self.hull_global.adjusted(-10, -10, 10, 10).contains(pos)
+        pv = self._preview if (self._preview is not None and self._preview.isVisible()) else None
+        if pv is not None:
+            pg = QRectF(pv.geometry()).adjusted(-8, -8, 8, 8)
+            cell = self._cell_global(self._pv_index) if self._pv_index >= 0 else QRectF()
+            bridge = pg.united(cell) if not cell.isNull() else pg  # hücre ile önizleme arasındaki boşluk
+            over_pv = pg.contains(pos) or (bridge.contains(pos) and not inside)
+            on_item = cell.adjusted(-4, -4, 4, 4).contains(pos) if not cell.isNull() else False
+            if over_pv or on_item:
+                self._pv_outside = 0.0
+            else:
+                now = time.monotonic()
+                if not self._pv_outside:
+                    self._pv_outside = now
+                elif now - self._pv_outside > 0.25:
+                    pv.hide()
+            inside = inside or over_pv
         if inside:
             self._outside_since = 0.0
             if self.closing:
@@ -663,6 +687,14 @@ class DeckFan(QWidget):
             return
         self.hover = i
         self.setCursor(Qt.CursorShape.PointingHandCursor if i >= 0 else Qt.CursorShape.ArrowCursor)
+        # açık penceresi olan uygulamanın üstünde bekleyince pencere önizlemeleri
+        it = self._item(i) if i >= 0 else {}
+        if it.get("windows") and it.get("kind") != "search":
+            pv_on = self._preview is not None and self._preview.isVisible()
+            if not (pv_on and self._pv_index == i):
+                self._pv_timer.start(140 if pv_on else 420)
+        else:
+            self._pv_timer.stop()
         self._hv_last = time.monotonic()
         if not self._hv_timer.isActive():
             self._hv_timer.start()
@@ -767,9 +799,11 @@ class DeckFan(QWidget):
             anchor.setLeft(hull.left()); anchor.setRight(hull.left())
         else:
             anchor.setLeft(hull.right()); anchor.setRight(hull.right())
-        self.menu_open = True
-        self._set_hover(-1)
         if kind == "search":
+            self.menu_open = True
+            self._set_hover(-1)
+            if self._preview is not None:
+                self._preview.hide()
             if self._search is None:
                 self._search = SearchPopup(self.ctl)
                 self._search.closed.connect(self._popup_closed)
@@ -777,9 +811,22 @@ class DeckFan(QWidget):
         else:
             if self._preview is None:
                 self._preview = WindowPreview(self.ctl)
-                self._preview.closed.connect(self._popup_closed)
+                self._preview.closed.connect(self._preview_closed)
             it = self._item(i)
+            self._pv_index, self._pv_outside = i, 0.0
             self._preview.popup_for(it["data"], it["windows"], anchor, side)
+            self.raise_()
+
+    def _preview_closed(self):
+        self._pv_index = -1
+
+    def _hover_preview(self):
+        i = self.hover
+        if i < 0 or self.closing or self.menu_open:
+            return
+        it = self._item(i)
+        if it.get("windows") and it.get("kind") != "search":
+            self._open_popup("preview", i)
 
     def _popup_closed(self):
         self.menu_open = False

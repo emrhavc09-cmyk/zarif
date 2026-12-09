@@ -317,7 +317,12 @@ class WindowPreview(QWidget):
     HEAD = 30
 
     def __init__(self, ctl):
-        super().__init__(None, POPUP)
+        # odak almayan araç penceresi: fare şeritten önizlemeye geçerken hiçbir şey kapanmaz,
+        # kapanmayı şerit (imleç takibiyle) yönetir
+        flags = (Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint
+                 | Qt.WindowType.WindowDoesNotAcceptFocus)
+        super().__init__(None, flags)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.ctl = ctl
         self.setMouseTracking(True)
         self.data: dict = {}
@@ -339,7 +344,7 @@ class WindowPreview(QWidget):
         place_near(self, anchor, side)
         self.show()
         _round(self)
-        self.activateWindow()
+        self.update()
         QTimer.singleShot(0, self._attach)
 
     def _layout(self):
@@ -459,10 +464,12 @@ class WindowPreview(QWidget):
             self.setCursor(Qt.CursorShape.PointingHandCursor if hv >= 0 else Qt.CursorShape.ArrowCursor)
             self.update()
 
+    def leaveEvent(self, _e):
+        if self.hover != -1 or self.hover_close != -1:
+            self.hover = self.hover_close = -1
+            self.update()
+
     def mouseReleaseEvent(self, e):
-        if not self.rect().contains(e.position().toPoint()):
-            self.hide()
-            return
         if e.button() != Qt.MouseButton.LeftButton:
             return
         pos = e.position()
